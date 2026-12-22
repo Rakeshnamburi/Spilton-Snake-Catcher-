@@ -26,7 +26,13 @@ from app.api.tracking import router as tracking_router
 from app.api.webhooks import router as webhooks_router
 from app.core.config import get_settings
 from app.core.errors import APIError
-from app.core.security import create_access_token, hash_password, keyed_digest, verify_password
+from app.core.security import (
+    create_access_token,
+    csrf_token_for,
+    hash_password,
+    keyed_digest,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models.entities import (
     AccountDataRequest,
@@ -101,10 +107,10 @@ def enforce_rate_limit(key: str, *, limit: int, window_seconds: int) -> None:
 
 def set_session_cookie(response: Response, token: str) -> str:
     settings = get_settings()
-    csrf_token = secrets.token_urlsafe(32)
+    csrf_token = csrf_token_for(token)
     common = {
         "secure": settings.cookie_secure,
-        "samesite": "lax",
+        "samesite": settings.effective_samesite,
         "max_age": settings.access_token_minutes * 60,
         "path": "/",
     }

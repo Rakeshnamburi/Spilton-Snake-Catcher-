@@ -64,3 +64,16 @@ def keyed_digest(value: str) -> str:
     return hmac.new(
         get_settings().jwt_secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256
     ).hexdigest()
+
+
+def csrf_token_for(session_token: str) -> str:
+    """Return the CSRF token bound to a session.
+
+    Same-host browsers read this from the `spilton_csrf` cookie. When the website
+    and the API live on different hosts (Vercel or Netlify + Render) JavaScript
+    cannot read the API's cookie, so the client stores the value the API returns
+    in the JSON body instead. Both paths produce the same string, and an attacker
+    who lacks the session token cannot compute it.
+    """
+
+    return keyed_digest(f"csrf:{session_token}")

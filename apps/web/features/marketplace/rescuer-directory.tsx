@@ -2,13 +2,24 @@
 
 import Link from "next/link";
 import {FormEvent, useState} from "react";
-import {Clock3, Languages, List, LocateFixed, Map as MapIcon, ShieldCheck} from "lucide-react";
+import {List, LocateFixed, Map as MapIcon, Search, ShieldCheck} from "lucide-react";
 import {LocationMap} from "@/components/location-map";
 import {Button} from "@/components/ui/button";
 import {LocationSelector, EMPTY_DIRECTORY_LOCATION, type DirectoryLocation} from "@/features/marketplace/location-selector";
 import {api, ApiError} from "@/lib/api";
 import {humanize, type MarketplacePage, type PublicRescuer} from "@/lib/marketplace";
 import {estimateFare, formatInr} from "@/lib/pricing";
+
+function initials(name: string) {
+  return name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "SP";
+}
+
+function coverageBadge(scope: string | null | undefined) {
+  if (scope === "MANDAL") return <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black text-emerald-900">Serves your mandal</span>;
+  if (scope === "DISTRICT") return <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-black text-amber-900">Same district</span>;
+  if (scope === "STATE") return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600">Same state</span>;
+  return null;
+}
 
 export function RescuerDirectory() {
   const [location, setLocation] = useState<DirectoryLocation>(EMPTY_DIRECTORY_LOCATION);
@@ -23,23 +34,24 @@ export function RescuerDirectory() {
   const [loading, setLoading] = useState(false);
   const [gpsState, setGpsState] = useState("");
   const [error, setError] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
 
   function locate() {
     if (!navigator.geolocation) {
-      setGpsState("Location is unavailable in this browser. Use directory or manual coordinates.");
+      setGpsState("Location is unavailable in this browser. Use the directory or type coordinates.");
       return;
     }
-    setGpsState("Requesting foreground location permission…");
+    setGpsState("Asking for location permission…");
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setLatitude(Number(position.coords.latitude.toFixed(6)));
         setLongitude(Number(position.coords.longitude.toFixed(6)));
         setAccuracy(position.coords.accuracy);
-        setGpsState(`Location captured with ±${Math.round(position.coords.accuracy)} m accuracy. Please review it.`);
+        setGpsState(`Location captured (±${Math.round(position.coords.accuracy)} m). Please check it.`);
       },
       (reason) => setGpsState(reason.code === reason.PERMISSION_DENIED
-        ? "Permission was denied. Directory and manual coordinate search remain available."
-        : "Location could not be captured. Try again or use manual location."),
+        ? "Permission denied. You can still search by district or type coordinates."
+        : "Location could not be captured. Try again or search by district."),
       {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000},
     );
   }
@@ -61,36 +73,99 @@ export function RescuerDirectory() {
       setResult(await api<MarketplacePage<PublicRescuer>>(`/api/v1/rescuers/nearby?${query}`));
     } catch (reason) {
       setResult(null);
-      setError(reason instanceof ApiError ? reason.message : "Unable to search the protected demo directory.");
+      setError(reason instanceof ApiError ? reason.message : "Could not search the directory.");
     } finally {
       setLoading(false);
     }
   }
 
-  return <div className="space-y-8">
-    <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm leading-6 text-red-950"><strong>Simulated directory only.</strong> No profile shown here represents live emergency availability, and no request dispatches a real rescuer. For a suspected snakebite, call <strong>112</strong> and seek immediate medical care.</div>
-    <form className="card space-y-6" onSubmit={search}>
-      <div><p className="eyebrow">Confirm your search area</p><h2 className="mt-2 text-2xl font-black">Find eligible fictional demo profiles</h2></div>
+  return <div className="space-y-7">
+    <div>
+      <p className="eyebrow">Step 1</p>
+      <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Where are you?</h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
+        Type the name you know — village, town, mandal or district — or pick step by step.
+      </p>
+    </div>
+
+    <form className="card space-y-5" onSubmit={search}>
       <LocationSelector value={location} onChange={setLocation}/>
-      <div className="grid gap-4 md:grid-cols-3">
-        <label><span className="label">Latitude (optional)</span><input className="field" type="number" min={-90} max={90} step="any" value={latitude ?? ""} onChange={(event) => setLatitude(event.target.value ? Number(event.target.value) : undefined)}/></label>
-        <label><span className="label">Longitude (optional)</span><input className="field" type="number" min={-180} max={180} step="any" value={longitude ?? ""} onChange={(event) => setLongitude(event.target.value ? Number(event.target.value) : undefined)}/></label>
-        <div className="flex items-end"><Button type="button" className="w-full" onClick={locate}><LocateFixed size={18}/>Use current location</Button></div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={loading || (!location.state_code && !Number.isFinite(latitude))}>
+          <Search size={16}/>{loading ? "Searching…" : "Search catchers"}
+        </Button>
+        <Button type="button" className="bg-white text-forest ring-1 ring-slate-200" onClick={locate}>
+          <LocateFixed size={16}/>Use my location
+        </Button>
+        <button type="button" className="text-xs font-bold text-slate-500 underline" onClick={() => setShowFilters((value) => !value)}>
+          {showFilters ? "Hide filters" : "More filters"}
+        </button>
       </div>
-      {gpsState && <p className="text-sm text-slate-600" role="status">{gpsState}</p>}
-      <div className="grid gap-4 md:grid-cols-3">
+
+      {gpsState && <p className="text-xs text-slate-600" role="status">{gpsState}</p>}
+
+      {showFilters && <div className="grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-3">
         <label><span className="label">Maximum distance</span><select className="field" value={radius} onChange={(event) => setRadius(Number(event.target.value))}><option value={10}>10 km</option><option value={25}>25 km</option><option value={50}>50 km</option><option value={100}>100 km</option></select></label>
         <label><span className="label">Minimum experience</span><select className="field" value={experience} onChange={(event) => setExperience(Number(event.target.value))}><option value={0}>Any</option><option value={2}>2+ years</option><option value={5}>5+ years</option><option value={10}>10+ years</option></select></label>
         <label><span className="label">Language</span><input className="field" maxLength={60} placeholder="e.g. Telugu" value={language} onChange={(event) => setLanguage(event.target.value)}/></label>
-      </div>
-      <Button type="submit" disabled={loading || (!location.state_code && !Number.isFinite(latitude))}>{loading ? "Searching…" : "Search demo directory"}</Button>
-      {error && <p className="text-sm font-semibold text-danger" role="alert">{error}</p>}
+        <label><span className="label">Latitude (optional)</span><input className="field" type="number" min={-90} max={90} step="any" value={latitude ?? ""} onChange={(event) => setLatitude(event.target.value ? Number(event.target.value) : undefined)}/></label>
+        <label><span className="label">Longitude (optional)</span><input className="field" type="number" min={-180} max={180} step="any" value={longitude ?? ""} onChange={(event) => setLongitude(event.target.value ? Number(event.target.value) : undefined)}/></label>
+      </div>}
+
+      {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-danger" role="alert">{error}</p>}
     </form>
 
-    {result && <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="eyebrow">Protected discovery</p><h2 className="mt-2 text-2xl font-black">{result.total} eligible demo profile{result.total === 1 ? "" : "s"}</h2></div><div className="flex rounded-xl border bg-white p-1"><button className={`rounded-lg px-4 py-2 text-sm font-bold ${mode === "list" ? "bg-forest text-white" : "text-slate-600"}`} onClick={() => setMode("list")} type="button"><List className="mr-2 inline" size={16}/>List</button><button className={`rounded-lg px-4 py-2 text-sm font-bold ${mode === "map" ? "bg-forest text-white" : "text-slate-600"}`} onClick={() => setMode("map")} type="button"><MapIcon className="mr-2 inline" size={16}/>Map</button></div></div>
-      {mode === "map" && <div className="space-y-3"><LocationMap latitude={latitude} longitude={longitude} accuracy={accuracy} onChange={(lat, lng) => {setLatitude(lat); setLongitude(lng);}}/><p className="text-xs leading-5 text-slate-500">This preview shows your selected search point only. Rescuer home coordinates are private and are never placed on a public map.</p></div>}
-      {!result.items.length ? <div className="card text-center"><h3 className="text-xl font-black">No eligible demo rescuer is available</h3><p className="mt-3 text-sm leading-6 text-slate-600">No profile satisfied verification, organization, expiry, availability, coverage, and distance checks. This platform is not a dispatch service.</p><p className="mt-3 text-sm leading-6 text-slate-600">If you picked a district created after 2022 — NTR, Tirupati or Palnadu in Andhra Pradesh, for example — the open location directory has no mandals or villages for it yet. Search a village name above, or choose a neighbouring district.</p><Link className="mt-5 inline-flex rounded-xl bg-danger px-5 py-3 text-sm font-bold text-white" href="/emergency">View verified public emergency contacts</Link></div> : <div className="grid gap-5 lg:grid-cols-2">{result.items.map((rescuer) => <article className="card" key={rescuer.id}><div className="flex items-start justify-between gap-4"><div><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">FICTIONAL DEMO PROFILE</span>{rescuer.coverage_scope && rescuer.coverage_scope !== "OTHER" && <span className="ml-2 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-900">{rescuer.coverage_scope === "MANDAL" ? "Serves your mandal" : rescuer.coverage_scope === "DISTRICT" ? "Same district" : "Same state"}</span>}<h3 className="mt-4 text-2xl font-black text-forest">{rescuer.display_name}</h3><p className="mt-1 text-sm text-slate-600">{rescuer.organization}</p></div><ShieldCheck className="text-emerald" aria-label="Simulated verification recorded"/></div><dl className="mt-6 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-bold text-slate-500">Application status</dt><dd className="mt-1 font-bold text-forest">Simulated {humanize(rescuer.verification_status)}</dd></div><div><dt className="font-bold text-slate-500">Distance</dt><dd className="mt-1">{rescuer.distance_km === null ? "Directory match" : `About ${rescuer.distance_km} km${rescuer.eta_minutes != null ? ` · about ${rescuer.eta_minutes} min` : ""}`}</dd></div><div><dt className="flex items-center gap-2 font-bold text-slate-500"><Clock3 size={15}/>Availability</dt><dd className="mt-1">{humanize(rescuer.availability)} (demo)</dd></div><div><dt className="flex items-center gap-2 font-bold text-slate-500"><Languages size={15}/>Languages</dt><dd className="mt-1">{rescuer.languages.join(", ")}</dd></div></dl><p className="mt-5 text-sm leading-6 text-slate-600">{rescuer.service_area}</p><p className="mt-4 rounded-xl bg-mist p-3 text-sm"><strong>Illustrative fare:</strong> {formatInr(estimateFare(rescuer.distance_km).total)}{rescuer.distance_km != null ? ` (base ${formatInr(estimateFare(rescuer.distance_km).baseFare)} + ~${rescuer.distance_km} km travel)` : " (base callout)"} — demo estimate, no real charge.</p><div className="mt-6 flex flex-wrap gap-3"><Link className="rounded-xl border border-forest px-4 py-3 text-sm font-bold text-forest" href={`/rescuers/${rescuer.id}`}>View profile</Link><Link className="rounded-xl bg-forest px-4 py-3 text-sm font-bold text-white" href={`/book/${rescuer.id}${rescuer.distance_km != null ? `?distance=${rescuer.distance_km}` : ""}`}>Request simulated assistance</Link></div></article>)}</div>}
+    {result && <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-black">{result.total} catcher{result.total === 1 ? "" : "s"} available</h2>
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1">
+          <button className={`rounded-lg px-3.5 py-2 text-xs font-bold ${mode === "list" ? "bg-forest text-white" : "text-slate-600"}`} onClick={() => setMode("list")} type="button"><List className="mr-1.5 inline" size={14}/>List</button>
+          <button className={`rounded-lg px-3.5 py-2 text-xs font-bold ${mode === "map" ? "bg-forest text-white" : "text-slate-600"}`} onClick={() => setMode("map")} type="button"><MapIcon className="mr-1.5 inline" size={14}/>Map</button>
+        </div>
+      </div>
+
+      {mode === "map" && <div className="space-y-2"><LocationMap latitude={latitude} longitude={longitude} accuracy={accuracy} onChange={(lat, lng) => {setLatitude(lat); setLongitude(lng);}}/><p className="text-xs text-slate-500">This shows your search point only. Catcher home coordinates stay private.</p></div>}
+
+      {!result.items.length ? <div className="card text-center">
+        <h3 className="text-xl font-black">No catcher is available for this area yet</h3>
+        <p className="mt-2 text-sm leading-6 text-slate-600">No profile passed the verification, availability, coverage and distance checks.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">If you picked a district created after 2022 — NTR, Tirupati or Palnadu in Andhra Pradesh, for example — the open location directory has no mandals or villages for it yet. Search a village name above, or choose a neighbouring district.</p>
+        <Link className="mt-4 inline-flex rounded-xl bg-danger px-5 py-3 text-sm font-bold text-white" href="/emergency">Emergency contacts</Link>
+      </div> : <div className="space-y-3">{result.items.map((rescuer) => {
+        const fare = estimateFare(rescuer.distance_km);
+        return <article key={rescuer.id} className="flex flex-wrap items-start gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-100 text-sm font-black text-forest">{initials(rescuer.display_name)}</div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-black">{rescuer.display_name}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {rescuer.organization} · {humanize(rescuer.availability)} · {rescuer.languages.join(", ")}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {coverageBadge(rescuer.coverage_scope)}
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-600">
+                <ShieldCheck size={11}/>Verified
+              </span>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">{rescuer.service_area}</p>
+          </div>
+          <div className="text-right">
+            <div className="text-lg font-black leading-none text-forest">{formatInr(fare.total)}</div>
+            <div className="mt-1 text-[11px] text-slate-500">
+              {rescuer.distance_km != null ? `${rescuer.distance_km} km` : "directory match"}
+              {rescuer.eta_minutes != null ? ` · ~${rescuer.eta_minutes} min` : ""}
+            </div>
+          </div>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <Link className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-forest hover:bg-mist" href={`/rescuers/${rescuer.id}`}>Profile</Link>
+            <Link className="rounded-xl bg-forest px-4 py-2.5 text-xs font-bold text-white hover:bg-forest/90" href={`/book/${rescuer.id}${rescuer.distance_km != null ? `?distance=${rescuer.distance_km}` : ""}`}>Book</Link>
+          </div>
+        </article>;
+      })}</div>}
+
+      <p className="text-xs leading-5 text-slate-500">
+        Fare = ₹300 base + ₹25 per km. Demo estimate — nothing is charged. These are fictional demo profiles and no real rescuer is dispatched.
+      </p>
     </section>}
   </div>;
 }

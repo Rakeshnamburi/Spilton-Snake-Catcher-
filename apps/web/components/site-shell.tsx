@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import {Languages,Menu,ShieldCheck,X} from "lucide-react";
-import {useState} from "react";
+import {useEffect, useState} from "react";
+import {useRouter} from "next/navigation";
+import {api} from "@/lib/api";
 import {NotificationBell} from "@/components/notification-bell";
 import {LANGUAGES, useI18n, type Language} from "@/lib/i18n";
 
@@ -11,9 +13,36 @@ const secondary=[["nav.bookings","/bookings"],["nav.rescuerDesk","/rescuer/dashb
 const overflow=[["nav.about","/about"],["nav.profile","/profile"]];
 const allLinks=[...primary,...secondary,...overflow];
 
+type SessionUser = {name: string; email: string; role: string};
+
 export function SiteShell({children}:{children:React.ReactNode}){
  const [open,setOpen]=useState(false);
+ const [me,setMe]=useState<SessionUser | null>(null);
+ const [busy,setBusy]=useState(false);
+ const router = useRouter();
  const {language,setLanguage,t,languageLabels}=useI18n();
+
+ // Show who is signed in, so Sign out is one click away from any page.
+ useEffect(() => {
+   let alive = true;
+   api<SessionUser>("/api/v1/auth/me")
+     .then((user) => { if (alive) setMe(user); })
+     .catch(() => { if (alive) setMe(null); });
+   return () => { alive = false; };
+ }, []);
+
+ async function signOut() {
+   setBusy(true);
+   try {
+     await api<void>("/api/v1/auth/logout", {method: "POST"});
+   } catch {
+     /* already signed out */
+   } finally {
+     setMe(null);
+     setBusy(false);
+     router.push("/");
+   }
+ }
  return <div className="min-h-screen bg-white">
   <div className="bg-danger px-4 py-2 text-center text-xs font-bold text-white">{t("demo.banner")}</div>
   <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur"><div className="container-page flex h-20 items-center justify-between gap-4">
@@ -27,7 +56,17 @@ export function SiteShell({children}:{children:React.ReactNode}){
     <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden="true"/>
     <NotificationBell/>
     <label className="flex items-center gap-1 text-slate-600"><Languages size={16}/><span className="sr-only">{t("nav.language")}</span><select className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold" value={language} onChange={(event)=>setLanguage(event.target.value as Language)}>{LANGUAGES.map(item=><option key={item} value={item}>{languageLabels[item]}</option>)}</select></label>
-    <Link className="rounded-xl border border-forest px-4 py-2 text-sm font-bold text-forest" href="/login">{t("nav.signIn")}</Link>
+    {me
+      ? <div className="flex items-center gap-2">
+          <Link className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2" href="/profile">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-forest text-[10px] font-black text-white">{me.name.slice(0,1).toUpperCase()}</span>
+            <span className="max-w-24 truncate text-xs font-bold text-forest">{me.name}</span>
+          </Link>
+          <button type="button" disabled={busy} onClick={() => void signOut()} className="rounded-xl border border-forest px-4 py-2 text-sm font-bold text-forest hover:bg-mist">
+            {busy ? "…" : "Sign out"}
+          </button>
+        </div>
+      : <Link className="rounded-xl border border-forest px-4 py-2 text-sm font-bold text-forest" href="/login">{t("nav.signIn")}</Link>}
    </nav>
 
    <div className="flex items-center gap-2 xl:hidden"><NotificationBell/><button aria-label="Toggle menu" onClick={()=>setOpen(!open)}>{open?<X/>:<Menu/>}</button></div>
@@ -39,7 +78,11 @@ export function SiteShell({children}:{children:React.ReactNode}){
     {[...secondary,...overflow].map(([label,href])=><Link className="rounded-lg px-3 py-2 font-semibold hover:bg-mist" href={href} key={href} onClick={()=>setOpen(false)}>{t(label)}</Link>)}
     <Link className="rounded-lg px-3 py-2 font-semibold hover:bg-mist" href="/notifications" onClick={()=>setOpen(false)}>Notifications</Link>
     <label className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold"><Languages size={18}/>{t("nav.language")}<select className="ml-auto rounded-lg border px-2 py-2" value={language} onChange={(event)=>setLanguage(event.target.value as Language)}>{LANGUAGES.map(item=><option key={item} value={item}>{languageLabels[item]}</option>)}</select></label>
-    <Link className="rounded-lg px-3 py-2 font-semibold" href="/login">{t("nav.signIn")}</Link>
+    {me
+      ? <button type="button" className="rounded-lg px-3 py-2 text-left font-semibold" onClick={() => void signOut()}>
+          Sign out ({me.name})
+        </button>
+      : <Link className="rounded-lg px-3 py-2 font-semibold" href="/login">{t("nav.signIn")}</Link>}
   </nav>}
   </header>
   <main>{children}</main>

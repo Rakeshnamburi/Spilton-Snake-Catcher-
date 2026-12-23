@@ -35,7 +35,9 @@ services:
     # Free web services have no interactive Shell, so migrations and the
     # one-time data load run here. bootstrap is idempotent: a normal restart
     # only runs two counts.
-    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # prepare_schema tolerates a database whose tables exist but whose Alembic
+    # version was never recorded (a deploy that died mid-way).
+    startCommand: python -m app.db.prepare_schema && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

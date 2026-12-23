@@ -1,3 +1,2 @@
 import {AuthForm} from "@/features/auth/auth-form";
-export default function Login(){return <section className="bg-mist py-16"><div className="container-page"><div className="mb-8 text-center"><p className="eyebrow">Secure access</p><h1 className="mt-2 text-4xl font-black">Welcome back</h1><p className="mt-3 text-slate-600">Sign in to view only the incidents connected to your account.</p></div><AuthForm mode="login"/></div></section>}
-
+export default function Login(){return <section className="py-12 sm:py-16"><div className="container-page"><div className="mx-auto max-w-md"><div className="mb-6"><p className="eyebrow">Sign in</p><h1 className="mt-2 text-3xl font-black tracking-tight">Welcome back</h1><p className="mt-2 text-sm leading-6 text-slate-600">Sign in to book a catcher, follow your jobs, or open the owner console.</p></div><AuthForm mode="login"/></div></div></section>}

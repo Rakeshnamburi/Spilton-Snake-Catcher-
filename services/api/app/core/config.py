@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     web_origins: str = "http://localhost:3000,http://localhost:8081"
     cookie_secure: bool = False
+    # "auto" uses SameSite=None when cookies are Secure (a cross-site web
+    # app such as Vercel calling a Render API), otherwise Lax for local dev.
+    cookie_samesite: str = "auto"
     demo_mode: Literal[True] = True
     media_storage_backend: str = "local"
     private_media_dir: str = "./.private_media"
@@ -142,6 +145,12 @@ class Settings(BaseSettings):
     @property
     def email_otp_enabled(self) -> bool:
         return True
+
+    @property
+    def effective_samesite(self) -> str:
+        if self.cookie_samesite in {"lax", "strict", "none"}:
+            return self.cookie_samesite
+        return "none" if self.cookie_secure else "lax"
 
     @property
     def brevo_configured(self) -> bool:

@@ -1,0 +1,21 @@
+# Netlify config for the SPILTON website.
+# The Next.js app lives in a workspace, so Netlify builds from apps/web.
+# Set NEXT_PUBLIC_API_URL in Site settings -> Environment variables.
+
+[build]
+  base = "apps/web"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

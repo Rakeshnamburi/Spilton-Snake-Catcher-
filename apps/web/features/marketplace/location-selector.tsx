@@ -115,6 +115,110 @@ function VillagePicker({
   </div>;
 }
 
+type SearchHit = {
+  lgd_code: string;
+  name: string;
+  entity_type: string;
+  state_code: string | null;
+  district_code: string | null;
+  subdistrict_code: string | null;
+  label: string | null;
+};
+
+const TYPE_LABEL: Record<string, string> = {
+  STATE: "State",
+  DISTRICT: "District",
+  SUBDISTRICT: "Mandal",
+  VILLAGE: "Village",
+  URBAN_LOCAL_BODY: "Town",
+  WARD: "Ward",
+};
+
+/**
+ * Search the whole national directory by name.
+ *
+ * India has over six lakh villages, so nobody scrolls a list — they type the
+ * name they know. One click fills state, district, mandal and village at once.
+ */
+function NationalSearch({
+  onPick,
+}: {
+  onPick: (hit: SearchHit) => void;
+}) {
+  const [term, setTerm] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const query = term.trim();
+    if (query.length < 2) {
+      setHits([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setBusy(true);
+      api<SearchHit[]>(`/api/v1/locations/search?q=${encodeURIComponent(query)}&limit=8`)
+        .then((result) => {
+          setHits(result);
+          setTouched(true);
+        })
+        .catch(() => setHits([]))
+        .finally(() => setBusy(false));
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [term]);
+
+  useEffect(() => {
+    function onOutside(event: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  return <div className="relative" ref={boxRef}>
+    <label className="label" htmlFor="location-search">Search any village, town or district in India</label>
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16}/>
+      <input
+        id="location-search"
+        className="field pl-9"
+        placeholder="Start typing, for example Tenali or Gachibowli…"
+        value={term}
+        autoComplete="off"
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setTerm(event.target.value);
+          setOpen(true);
+        }}
+      />
+    </div>
+    {open && term.trim().length >= 2 && <div className="absolute z-50 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
+      {busy && <p className="px-3 py-2 text-sm text-slate-500">Searching…</p>}
+      {!busy && hits.length === 0 && touched && <p className="px-3 py-2 text-sm text-slate-500">Nothing matched. Try fewer letters.</p>}
+      {hits.map((hit) => <button
+        key={`${hit.entity_type}-${hit.lgd_code}`}
+        type="button"
+        className="block w-full px-3 py-2 text-left hover:bg-mist"
+        onClick={() => {
+          onPick(hit);
+          setTerm(hit.name);
+          setOpen(false);
+        }}
+      >
+        <span className="text-sm font-semibold text-forest">{hit.name}</span>
+        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
+          {TYPE_LABEL[hit.entity_type] ?? hit.entity_type}
+        </span>
+        {hit.label && <span className="mt-0.5 block text-xs text-slate-500">{hit.label}</span>}
+      </button>)}
+    </div>}
+  </div>;
+}
+
 export function LocationSelector({
   value,
   onChange,
@@ -163,7 +267,18 @@ export function LocationSelector({
     onChange({...value, ...next});
   }
 
+  function pickHit(hit: SearchHit) {
+    onChange({
+      state_code: hit.state_code ?? "",
+      district_code: hit.district_code ?? "",
+      subdistrict_code: hit.subdistrict_code ?? "",
+      village_code: hit.entity_type === "VILLAGE" ? hit.lgd_code : "",
+    });
+  }
+
   return <div className="space-y-4">
+    <NationalSearch onPick={pickHit}/>
+    <p className="text-xs text-slate-500">Or pick step by step:</p>
     <div className="grid gap-4 md:grid-cols-2">
       <label>
         <span className="label">State / Union Territory</span>

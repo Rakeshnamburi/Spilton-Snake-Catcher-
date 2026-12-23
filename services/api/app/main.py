@@ -16,6 +16,7 @@ from app.api.auth_social import router as auth_social_router
 from app.api.messages import router as messages_router
 from app.api.routes import router
 from app.core.config import get_settings
+from app.core.security import csrf_token_for
 from app.db.session import SessionLocal
 from app.services.request_limits import (
     MediaRequestSizeLimitMiddleware,
@@ -95,11 +96,15 @@ async def csrf_protection(request: Request, call_next):
     ):
         cookie_token = request.cookies.get("spilton_csrf", "")
         header_token = request.headers.get("x-csrf-token", "")
-        if (
-            not cookie_token
-            or not header_token
-            or not hmac.compare_digest(cookie_token, header_token)
-        ):
+        # Two accepted proofs of the same secret:
+        #  * the cookie matches the header (same host, the browser reads it), or
+        #  * the header matches the token derived from the session (the website
+        #    is on another host, e.g. Vercel, so it cannot read the API cookie).
+        cookie_ok = bool(cookie_token) and hmac.compare_digest(cookie_token, header_token)
+        derived_ok = bool(header_token) and hmac.compare_digest(
+            csrf_token_for(session_cookie), header_token
+        )
+        if not (cookie_ok or derived_ok):
             return JSONResponse(
                 status_code=403,
                 content={
@@ -118,6 +123,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID", "X-CSRF-Token"],
 )
 app.add_middleware(MediaRequestSizeLimitMiddleware)
 app.include_router(router)

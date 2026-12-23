@@ -19,6 +19,36 @@ function readCookie(name: string) {
   return value ? decodeURIComponent(value.slice(prefix.length)) : undefined;
 }
 
+const CSRF_STORAGE_KEY = "spilton_csrf_token";
+
+/**
+ * The CSRF token for the current session.
+ *
+ * Same host: the API sets a readable `spilton_csrf` cookie and we read it.
+ * Different hosts (website on Vercel/Netlify, API on Render): JavaScript cannot
+ * read another host's cookie, so we keep the token the API returned in the
+ * response body and send that instead. The server accepts either.
+ */
+function readCsrfToken() {
+  const fromCookie = readCookie("spilton_csrf");
+  if (fromCookie) return fromCookie;
+  if (typeof window === "undefined") return undefined;
+  try {
+    return window.localStorage.getItem(CSRF_STORAGE_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberCsrfToken(token: unknown) {
+  if (typeof token !== "string" || !token || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CSRF_STORAGE_KEY, token);
+  } catch {
+    /* storage disabled - the cookie path still works same-host */
+  }
+}
+
 function isUnsafe(method: string) {
   return !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
 }
@@ -29,7 +59,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const csrf = readCookie("spilton_csrf");
+  const csrf = readCsrfToken();
   if (isUnsafe(method) && csrf && !headers.has("X-CSRF-Token")) {
     headers.set("X-CSRF-Token", csrf);
   }
@@ -59,7 +89,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(message, response.status, body?.error?.code, body?.error?.details);
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  const payload = (await response.json()) as T;
+  // Sign-in responses carry the CSRF token so a cross-host client can store it.
+  rememberCsrfToken((payload as {csrf_token?: unknown} | null)?.csrf_token);
+  return payload;
 }
 
 export function mediaUrl(path: string) {

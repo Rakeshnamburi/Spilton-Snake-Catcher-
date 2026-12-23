@@ -54,11 +54,87 @@ export function RescuerDashboard() {
   if (!profile && !error) return <div className="card" role="status">Loading rescuer dashboard…</div>;
   if (!profile) return <div className="card border-red-200" role="alert"><p>{error}</p><Link className="mt-5 inline-block font-bold text-forest" href="/rescuer/register">Start demo onboarding</Link></div>;
   const verified = profile.verification_status === "VERIFIED";
-  return <div className="space-y-7">
-    <div className="rounded-2xl bg-danger p-5 text-sm font-bold text-white">SIMULATED RESCUER WORKSPACE — availability and booking actions never authorize real dispatch.</div>
-    <div className="grid gap-5 md:grid-cols-3"><div className="card"><ShieldCheck className="text-forest"/><p className="mt-4 text-sm font-bold text-slate-500">Verification</p><p className="mt-1 text-xl font-black">{humanize(profile.verification_status)}</p></div><div className="card"><Activity className="text-forest"/><p className="mt-4 text-sm font-bold text-slate-500">Demo availability</p><p className="mt-1 text-xl font-black">{humanize(profile.availability)}</p></div><div className="card"><p className="text-sm font-bold text-slate-500">Service area</p><p className="mt-2 text-sm leading-6">{profile.service_area_description}</p></div></div>
-    <section className="card"><h2 className="text-xl font-black">Availability controls</h2><p className="mt-2 text-sm text-slate-600">AVAILABLE profiles automatically become OFFLINE after a stale session. ACCEPTED demo bookings set the profile to BUSY.</p><div className="mt-5 flex flex-wrap gap-3">{(["AVAILABLE", "BUSY", "OFFLINE"] as AvailabilityStatus[]).map((status) => <Button key={status} type="button" disabled={busy || !verified || profile.availability === status} className={status === "OFFLINE" ? "bg-slate-700" : ""} onClick={() => void availability(status)}>{humanize(status)}</Button>)}</div>{!verified && <p className="mt-4 text-sm font-semibold text-amber-800">Availability is locked until an administrator verifies the application and organization evidence.</p>}{error && <p className="mt-4 text-sm font-semibold text-danger" role="alert">{error}</p>}</section>
-    <section className="card"><div className="flex items-center gap-3"><BellRing className="text-forest"/><h2 className="text-xl font-black">In-app demo notifications</h2></div>{notifications.length ? <ul className="mt-5 divide-y">{notifications.map((item) => <li className="py-4" key={item.id}><strong>{item.title}</strong><p className="mt-1 text-sm text-slate-600">{item.body}</p></li>)}</ul> : <p className="mt-5 text-sm text-slate-600">No in-app demo notifications.</p>}</section>
-    <div className="flex flex-wrap gap-3"><Link className="inline-flex rounded-xl bg-forest px-5 py-3 text-sm font-bold text-white" href="/rescuer/bookings">Open incoming demo requests</Link><Link className="inline-flex rounded-xl border border-forest px-5 py-3 text-sm font-bold text-forest" href="/rescuer/earnings">Illustrative earnings</Link></div>
+  const name = profile.public_display_name || profile.organization_name || "Catcher";
+
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p className="eyebrow">Catcher dashboard</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight">Hello, {name}</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          {humanize(profile.verification_status)} · {humanize(profile.availability).toLowerCase()}
+        </p>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+        <p className="text-xs font-bold text-slate-500">Availability</p>
+        <p className={`mt-0.5 text-base font-black ${profile.availability === "AVAILABLE" ? "text-forest" : "text-slate-500"}`}>
+          {humanize(profile.availability)}
+        </p>
+      </div>
+    </div>
+
+    {!verified && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+      <p className="text-sm font-bold text-amber-900">Your application is not live yet</p>
+      <p className="mt-1 text-sm leading-6 text-amber-900/80">Requests start arriving only after the owner verifies your documents and organisation. Availability is locked until then.</p>
+    </div>}
+
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center">
+        <p className="text-2xl font-black leading-none text-forest">{humanize(profile.verification_status)}</p>
+        <p className="mt-1 text-xs text-slate-500">Verification</p>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center">
+        <p className="text-2xl font-black leading-none text-forest">{humanize(profile.availability)}</p>
+        <p className="mt-1 text-xs text-slate-500">Availability</p>
+      </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center">
+        <p className="text-2xl font-black leading-none text-forest">{profile.authorization_expiry ? new Date(profile.authorization_expiry).toLocaleDateString("en-IN") : "—"}</p>
+        <p className="mt-1 text-xs text-slate-500">Authorisation expiry</p>
+      </div>
+    </div>
+
+    <div className="grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
+      <section className="card">
+        <h2 className="text-lg font-black text-forest">Availability</h2>
+        <p className="mt-1 text-xs leading-5 text-slate-600">
+          An available profile goes offline automatically after a stale session. Accepting a job sets you busy.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {(["AVAILABLE", "BUSY", "OFFLINE"] as AvailabilityStatus[]).map((status) => <Button
+            key={status}
+            type="button"
+            disabled={busy || !verified || profile.availability === status}
+            className={status === "OFFLINE" ? "bg-white text-slate-600 ring-1 ring-slate-200" : ""}
+            onClick={() => void availability(status)}
+          >{humanize(status)}</Button>)}
+        </div>
+        {!verified && <p className="mt-3 text-xs font-semibold text-amber-800">Locked until the owner verifies your application.</p>}
+        {error && <p className="mt-3 text-sm font-semibold text-danger" role="alert">{error}</p>}
+      </section>
+
+      <section className="card">
+        <h2 className="text-lg font-black text-forest">Your area</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{profile.service_area_description}</p>
+        <p className="mt-3 text-xs text-slate-500">{profile.organization_name ?? "Independent"}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link className="rounded-xl bg-forest px-4 py-2.5 text-xs font-bold text-white" href="/rescuer/bookings">Incoming requests</Link>
+          <Link className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-forest" href="/rescuer/earnings">Earnings</Link>
+        </div>
+      </section>
+    </div>
+
+    <section className="card">
+      <h2 className="text-lg font-black text-forest">Updates</h2>
+      {notifications.length
+        ? <ul className="mt-3 divide-y divide-slate-100">{notifications.map((item) => <li className="py-3" key={item.id}>
+            <strong className="text-sm">{item.title}</strong>
+            <p className="mt-1 text-xs leading-5 text-slate-600">{item.body}</p>
+          </li>)}</ul>
+        : <p className="mt-3 text-sm text-slate-600">No notifications yet.</p>}
+    </section>
+
+    <div className="rounded-2xl bg-mist p-4 text-xs leading-5 text-slate-600">
+      <strong className="text-slate-700">Demo workspace:</strong> availability and booking actions here never authorise real dispatch.
+    </div>
   </div>;
 }

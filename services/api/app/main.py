@@ -35,6 +35,51 @@ app = FastAPI(
     ),
 )
 
+
+def _bootstrap_worker() -> None:
+    """Load the directory and seed once, off the request path."""
+
+    import logging
+
+    from sqlalchemy import func, select
+
+    from app.db.session import SessionLocal
+    from app.models.entities import State, User
+
+    logger = logging.getLogger(__name__)
+    try:
+        with SessionLocal() as db:
+            states = db.scalar(select(func.count()).select_from(State)) or 0
+            users = db.scalar(select(func.count()).select_from(User)) or 0
+        if not states:
+            logger.info("bootstrap: loading the bundled LGD directory")
+            from app.db import load_lgd
+
+            load_lgd.main()
+        if not users:
+            logger.info("bootstrap: seeding demo data and the owner account")
+            from app.db import seed
+
+            seed.seed()
+        logger.info("bootstrap: finished")
+    except Exception:  # pragma: no cover - startup must never crash the app
+        logger.exception("bootstrap: failed")
+
+
+@app.on_event("startup")
+def _bootstrap_on_start() -> None:
+    """Free hosts have no Shell, so the one-time load runs here.
+
+    It runs in a background thread: binding the port immediately keeps the
+    platform health check happy while the 662k villages import.
+    """
+
+    import threading
+
+    if get_settings().bootstrap_on_start:
+        threading.Thread(target=_bootstrap_worker, daemon=True).start()
+
+
 CSRF_EXEMPT_PATHS = {
     "/api/v1/auth/login",
     "/api/v1/auth/register",

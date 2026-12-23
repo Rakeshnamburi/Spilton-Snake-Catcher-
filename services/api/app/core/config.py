@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     # address before it can sign in. Tests and legacy flows turn this off.
     require_email_verification: bool = True
 
+    # Load the bundled location directory and seed on startup when the
+    # database is empty. Runs in a background thread so the port opens
+    # immediately and a host health check does not time out.
+    bootstrap_on_start: bool = False
+
     # --- Brevo (transactional email over HTTPS) ----------------------------
     # Preferred over SMTP on hosts that block outbound SMTP (Render free plan).
     # Verify a single sender address in Brevo and put its API key here.

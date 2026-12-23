@@ -74,14 +74,65 @@ export function BookingDetail({id, created = false}: {id: string; created?: bool
   if (loading) return <div className="card" role="status">Loading booking status…</div>;
   if (!booking) return <div className="card border-red-200" role="alert">{error || "Booking not found."}</div>;
   const cancellable = ["REQUESTED", "PENDING_RESCUER_RESPONSE", "ACCEPTED", "EN_ROUTE", "ARRIVED"].includes(booking.status);
-  return <div className="space-y-7">
-    {created && <div className="rounded-2xl border border-emerald bg-green-50 p-5 text-sm leading-6 text-forest"><strong>Simulated booking created.</strong> It is stored in the demo system only; no real rescuer was contacted.</div>}
-    <section className="card"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="eyebrow">{booking.booking_reference}</p><h2 className="mt-2 text-3xl font-black">{booking.rescuer_display_name}</h2><p className="mt-1 text-sm text-slate-600">{booking.organization}</p></div><BookingBadge status={booking.status}/></div>{booking.status === "ARRIVED" && <p className="mt-5 rounded-xl bg-green-50 p-4 text-sm font-bold text-forest">Your assigned fictional demo rescuer marked the location as reached. GPS does not prove arrival with certainty.</p>}{booking.arrival_review_warning && <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm font-bold text-amber-900">Arrival location differed significantly from the customer-approved location. Review the record before confirming completion.</p>}<div className="mt-7 grid gap-5 sm:grid-cols-2"><div><p className="text-xs font-bold uppercase text-slate-500">Submitted</p><p className="mt-1">{formatDate(booking.created_at)}</p></div><div><p className="text-xs font-bold uppercase text-slate-500">Response expires</p><p className="mt-1">{formatDate(booking.expires_at)}</p></div><div><p className="text-xs font-bold uppercase text-slate-500">Location</p><p className="mt-1">{booking.manual_address ?? `${booking.latitude ?? "—"}, ${booking.longitude ?? "—"}`}</p></div><div><p className="text-xs font-bold uppercase text-slate-500">Financial status</p><p className="mt-1">Payments {humanize(booking.payment_status).toLowerCase()} · demo records only</p></div><div className="sm:col-span-2"><p className="text-xs font-bold uppercase text-slate-500">Situation details</p><p className="mt-1 leading-6">{booking.customer_notes}</p></div></div>{cancellable && <Button className="mt-7 bg-slate-700" type="button" disabled={busy} onClick={() => void cancel()}>{busy ? "Cancelling…" : "Cancel simulated booking"}</Button>}{error && <p className="mt-4 text-sm font-semibold text-danger" role="alert">{error}</p>}</section>
-    <section className="card"><h2 className="text-xl font-black">Status timeline</h2><ol className="mt-6 space-y-5">{booking.history.map((entry) => <li className="border-l-2 border-emerald pl-5" key={entry.id}><div className="flex flex-wrap justify-between gap-2"><strong>{humanize(entry.status)}</strong><time className="text-xs text-slate-500">{formatDate(entry.created_at)}</time></div>{entry.note && <p className="mt-2 text-sm text-slate-600">{entry.note}</p>}</li>)}</ol></section>
-    {["ACCEPTED", "EN_ROUTE", "ARRIVED"].includes(booking.status) && <Link className="inline-flex rounded-xl bg-forest px-5 py-3 text-sm font-bold text-white" href={`/bookings/${booking.id}/tracking`}>Open protected demo tracking →</Link>}
-    <BookingContact bookingId={booking.id}/>
-    <BookingChat bookingId={booking.id}/>
-    <CustomerCompletionPanel booking={booking} onRefresh={load}/>
-    <div className="rounded-2xl bg-mist p-5 text-sm leading-6 text-slate-700"><strong>Privacy:</strong> exact customer location is owner-visible here. The assigned demo rescuer receives only an approximate destination. Foreground tracking starts only after explicit consent.</div>
+  return <div className="space-y-6">
+    {created && <div className="rounded-2xl border border-emerald bg-green-50 p-4 text-sm leading-6 text-forest"><strong>Request sent.</strong> This is a simulated booking — no real catcher is dispatched and nothing is charged.</div>}
+
+    <div>
+      <p className="eyebrow">Step 4</p>
+      <h1 className="mt-2 text-3xl font-black tracking-tight">{booking.rescuer_display_name}</h1>
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        <span>{booking.organization}</span><span className="text-slate-300">·</span>
+        <span>{booking.booking_reference}</span>
+        <BookingBadge status={booking.status}/>
+      </p>
+    </div>
+
+    <div className="grid items-start gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="space-y-4">
+        <section className="card">
+          <h2 className="text-lg font-black text-forest">Progress</h2>
+          <ol className="mt-4 space-y-3">
+            {booking.history.map((entry) => <li className="flex gap-3" key={entry.id}>
+              <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald"/>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <strong className="text-sm text-forest">{humanize(entry.status)}</strong>
+                  <time className="text-xs text-slate-400">{formatDate(entry.created_at)}</time>
+                </div>
+                {entry.note && <p className="mt-1 text-xs leading-5 text-slate-600">{entry.note}</p>}
+              </div>
+            </li>)}
+          </ol>
+          {booking.status === "ARRIVED" && <p className="mt-4 rounded-xl bg-green-50 p-3 text-xs font-bold leading-5 text-forest">The catcher marked the location as reached. GPS does not prove arrival with certainty.</p>}
+          {booking.arrival_review_warning && <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs font-bold leading-5 text-amber-900">Arrival location differed significantly from the approved location. Review the record before confirming completion.</p>}
+        </section>
+
+        <section className="card">
+          <h2 className="text-lg font-black text-forest">Details</h2>
+          <dl className="mt-3">
+            <div className="flex justify-between gap-4 border-b border-dashed border-slate-200 py-2 text-sm"><dt className="text-slate-500">Submitted</dt><dd>{formatDate(booking.created_at)}</dd></div>
+            <div className="flex justify-between gap-4 border-b border-dashed border-slate-200 py-2 text-sm"><dt className="text-slate-500">Response expires</dt><dd>{formatDate(booking.expires_at)}</dd></div>
+            <div className="flex justify-between gap-4 border-b border-dashed border-slate-200 py-2 text-sm"><dt className="text-slate-500">Location</dt><dd className="text-right">{booking.manual_address ?? `${booking.latitude ?? "—"}, ${booking.longitude ?? "—"}`}</dd></div>
+            <div className="flex justify-between gap-4 py-2 text-sm"><dt className="text-slate-500">Payment</dt><dd>{humanize(booking.payment_status).toLowerCase()} · demo</dd></div>
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-slate-600"><strong className="text-slate-700">Situation:</strong> {booking.customer_notes}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {cancellable && <Button className="bg-white text-danger ring-1 ring-red-200" type="button" disabled={busy} onClick={() => void cancel()}>{busy ? "Cancelling…" : "Cancel request"}</Button>}
+            {["ACCEPTED", "EN_ROUTE", "ARRIVED"].includes(booking.status) && <Link className="rounded-xl bg-forest px-4 py-2.5 text-xs font-bold text-white" href={`/bookings/${booking.id}/tracking`}>Open tracking</Link>}
+          </div>
+          {error && <p className="mt-3 text-sm font-semibold text-danger" role="alert">{error}</p>}
+        </section>
+
+        <CustomerCompletionPanel booking={booking} onRefresh={load}/>
+      </div>
+
+      <aside className="space-y-4">
+        <BookingContact bookingId={booking.id}/>
+        <BookingChat bookingId={booking.id}/>
+        <div className="rounded-2xl bg-mist p-4 text-xs leading-5 text-slate-600">
+          <strong className="text-slate-700">Privacy:</strong> exact coordinates are visible to the owner only. The catcher receives an approximate destination, and foreground tracking starts only after explicit consent.
+        </div>
+      </aside>
+    </div>
   </div>;
 }

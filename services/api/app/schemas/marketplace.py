@@ -26,8 +26,14 @@ class LocationPage(BaseModel):
 
 
 class LocationSearchItem(LocationItem):
+    """One search hit with enough of its parent chain to jump straight to it."""
+
     entity_type: str
     parent_code: str | None = None
+    state_code: str | None = None
+    district_code: str | None = None
+    subdistrict_code: str | None = None
+    label: str | None = None
 
 
 class RescuerApplicationCreate(BaseModel):

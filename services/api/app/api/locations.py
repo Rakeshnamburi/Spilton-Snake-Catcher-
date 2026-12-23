@@ -140,13 +140,15 @@ def search_locations(
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     pattern = f"%{escaped}%"
     results: list[LocationSearchItem] = []
+    # Villages are last on purpose: there are 662k of them, so they would fill
+    # every slot and hide the town, ward, mandal and district hits.
     configs = (
         (State, "STATE", None),
         (District, "DISTRICT", "state_code"),
         (Subdistrict, "SUBDISTRICT", "district_code"),
-        (Village, "VILLAGE", "subdistrict_code"),
         (UrbanLocalBody, "URBAN_LOCAL_BODY", "district_code"),
         (Ward, "WARD", "urban_local_body_code"),
+        (Village, "VILLAGE", "subdistrict_code"),
     )
     for model, entity_type, parent_field in configs:
         if len(results) >= limit:
@@ -161,10 +163,82 @@ def search_locations(
             .limit(limit - len(results))
         ).all()
         for match in matches:
+            chain = _resolve_chain(db, entity_type, match)
             item = LocationSearchItem(
                 **LocationItem.model_validate(match).model_dump(),
                 entity_type=entity_type,
                 parent_code=getattr(match, parent_field) if parent_field else None,
+                state_code=chain["state_code"],
+                district_code=chain["district_code"],
+                subdistrict_code=chain["subdistrict_code"],
+                label=chain["label"],
             )
             results.append(item)
     return results
+
+
+def _resolve_chain(db: Session, entity_type: str, match) -> dict:
+    """Return the state/district/mandal a hit belongs to, plus a readable label.
+
+    A person usually knows a village name, not its mandal. Resolving the chain
+    lets the UI jump straight to the right cascade with one click.
+    """
+
+    state_code = district_code = subdistrict_code = None
+    parts: list[str] = []
+
+    if entity_type == "STATE":
+        state_code = match.lgd_code
+    elif entity_type == "DISTRICT":
+        district_code = match.lgd_code
+        state_code = match.state_code
+    elif entity_type == "SUBDISTRICT":
+        subdistrict_code = match.lgd_code
+        district_code = match.district_code
+        district = db.scalar(select(District).where(District.lgd_code == district_code))
+        state_code = district.state_code if district else None
+        if district:
+            parts.append(district.name)
+    elif entity_type == "VILLAGE":
+        subdistrict_code = match.subdistrict_code
+        mandal = db.scalar(select(Subdistrict).where(Subdistrict.lgd_code == subdistrict_code))
+        if mandal:
+            district_code = mandal.district_code
+            parts.append(mandal.name)
+            district = db.scalar(select(District).where(District.lgd_code == district_code))
+            if district:
+                state_code = district.state_code
+                parts.append(district.name)
+    elif entity_type == "WARD":
+        body = db.scalar(
+            select(UrbanLocalBody).where(
+                UrbanLocalBody.lgd_code == match.urban_local_body_code
+            )
+        )
+        if body:
+            parts.append(body.name)
+            district_code = body.district_code
+            state_code = body.state_code
+            if district_code:
+                district = db.scalar(select(District).where(District.lgd_code == district_code))
+                if district:
+                    parts.append(district.name)
+    elif entity_type == "URBAN_LOCAL_BODY":
+        district_code = match.district_code
+        state_code = match.state_code
+        if district_code:
+            district = db.scalar(select(District).where(District.lgd_code == district_code))
+            if district:
+                parts.append(district.name)
+
+    if state_code:
+        state = db.scalar(select(State).where(State.lgd_code == state_code))
+        if state:
+            parts.append(state.name)
+
+    return {
+        "state_code": state_code,
+        "district_code": district_code,
+        "subdistrict_code": subdistrict_code,
+        "label": " · ".join(parts) if parts else None,
+    }

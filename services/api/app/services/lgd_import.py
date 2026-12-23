@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import io
 import re
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Iterable
 from xml.etree import ElementTree
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -206,6 +207,10 @@ def _tabular_rows(values: Iterable[list[str]]) -> list[dict[str, str]]:
 def read_lgd_rows(path: Path) -> tuple[bytes, list[dict[str, str]]]:
     body = path.read_bytes()
     suffix = path.suffix.lower()
+    if suffix == ".gz":
+        # The national village file is ~72 MB of CSV; it ships gzipped.
+        body = gzip.decompress(body)
+        suffix = Path(path.stem).suffix.lower()
     if suffix == ".csv":
         try:
             decoded = body.decode("utf-8-sig")
@@ -311,6 +316,8 @@ def import_lgd_file(
         parent_codes = {code for (code,) in db.execute(select(config["parent_model"].lgd_code))}
     existing_codes = {code for (code,) in db.execute(select(model.lgd_code))}
     pending = 0
+    bulk = len(rows) > 5000
+    bulk_rows: list[dict] = []
 
     def _check_parent(values: dict) -> None:
         if entity_type == "states":
@@ -328,7 +335,16 @@ def import_lgd_file(
 
     try:
         for row_number, row in enumerate(rows, start=2):
-            values = _record_values(entity_type, row, source_version.strip())
+            try:
+                values = _record_values(entity_type, row, source_version.strip())
+            except LGDImportError:
+                # The national village export carries a few thousand rows with no
+                # village code (unmapped towns). Skip them on large imports rather
+                # than abandoning the whole file.
+                if not bulk:
+                    raise
+                skipped += 1
+                continue
             code = str(values["lgd_code"])
             if code in seen:
                 comparable = {key: value for key, value in values.items() if key != "imported_at"}
@@ -342,6 +358,16 @@ def import_lgd_file(
             seen[code] = values
             _check_parent(values)
             if code not in existing_codes:
+                if bulk:
+                    # 690k national villages: Core executemany is far faster than
+                    # building an ORM object per row.
+                    bulk_rows.append(values)
+                    existing_codes.add(code)
+                    inserted += 1
+                    if len(bulk_rows) >= 5000:
+                        db.execute(insert(model), bulk_rows)
+                        bulk_rows.clear()
+                    continue
                 db.add(model(**values))
                 existing_codes.add(code)
                 inserted += 1
@@ -367,6 +393,9 @@ def import_lgd_file(
                 updated += 1
             else:
                 skipped += 1
+        if bulk_rows:
+            db.execute(insert(model), bulk_rows)
+            bulk_rows.clear()
         db.flush()
 
         job = db.get(LocationImportJob, job.id)

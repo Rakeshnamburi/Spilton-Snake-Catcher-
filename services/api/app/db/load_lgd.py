@@ -7,9 +7,8 @@ lgdirectory.gov.in first.
 
 Source: planemad/india-local-government-directory (Government Open Data
 License - India), a mirror of https://lgdirectory.gov.in.
-Villages are bundled for the five southern states only, to keep the download
-small; the full national set can be imported any time with
-`python -m app.db.import_lgd villages <file>`.
+Villages are bundled for all of India (689,682 villages and towns across 36
+states, delivered as a gzipped CSV so the repository stays small).
 
 Run once, from the services/api directory:
 
@@ -29,7 +28,9 @@ FILES = (
     ("states", "states.csv"),
     ("districts", "districts.csv"),
     ("subdistricts", "subdistricts.csv"),
-    ("villages", "villages-south-india.csv"),
+    ("urban_local_bodies", "urban-local-bodies.csv"),
+    ("wards", "wards.csv"),
+    ("villages", "villages-all-india.csv.gz"),
 )
 
 

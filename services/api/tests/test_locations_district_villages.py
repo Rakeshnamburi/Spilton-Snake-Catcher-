@@ -83,3 +83,22 @@ async def test_villages_list_for_a_whole_district(client):
 
     missing = await client.get("/api/v1/locations/villages")
     assert missing.status_code == 400
+
+
+async def test_search_returns_the_parent_chain(client):
+    """One search hit must carry enough to jump straight to it in the UI."""
+
+    with SessionLocal() as db:
+        _seed_villages(db)
+        db.commit()
+
+    found = await client.get("/api/v1/locations/search?q=Amberpet&limit=10")
+    assert found.status_code == 200
+    hits = found.json()
+    assert hits
+
+    village = next(hit for hit in hits if hit["entity_type"] == "VILLAGE")
+    assert village["state_code"] == "V-S"
+    assert village["district_code"] == "V-D"
+    assert village["subdistrict_code"] == "V-M1"
+    assert village["label"] and "Village Test District" in village["label"]

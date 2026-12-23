@@ -29,16 +29,33 @@ The API must be reachable over HTTPS by the browser, so it always goes on Render
    **spilton-web**
    - `NEXT_PUBLIC_API_URL` = `https://spilton-api.onrender.com`
 
-3. First deploy only: open **spilton-api -> Shell** and run
-   ```bash
-   python -m app.db.load_lgd   # ~2-5 min: 36 states, 763 districts, 6,921 mandals, 95,356 villages
-   python -m app.db.seed       # demo catchers + the owner account
-   ```
+3. Nothing else to run. The API's start command is
+   `alembic upgrade head && python -m app.db.bootstrap && uvicorn ...`, and
+   `bootstrap` loads the whole national directory plus the seed **only when the
+   database is empty**. The first boot therefore takes a few minutes; later boots
+   only run two counts and start immediately. This matters because **free web
+   services have no interactive Shell**.
 4. If the web service was built before you set `NEXT_PUBLIC_API_URL`, redeploy it
    (Manual Deploy -> Clear build cache & deploy). That value is baked in at build time.
 
-Free plan notes: services sleep after 15 minutes idle (first load ~50s) and the
-free Postgres expires after 90 days.
+The national load is ~30 s on a laptop; on Render's free instance give it a few
+minutes and keep the Shell tab open. It is safe to re-run.
+
+### Free plan reality check
+
+| Limit | What it means for you |
+| --- | --- |
+| Web service sleeps after 15 min idle | First visitor waits ~1 minute |
+| **No Shell / SSH on free services** | Why `bootstrap` runs at startup instead |
+| **Free Postgres expires 30 days after creation** | Your data is deleted 14 days after expiry unless you upgrade |
+| Free Postgres is 1 GB | 662k villages fit in ~120 MB, so there is room |
+| 750 free instance hours per workspace per month | One always-awake service uses ~720, so run one service |
+| Outbound SMTP (25/465/587) is blocked | Why email goes through Brevo's HTTPS API |
+
+Because the free database dies after 30 days, a public pilot should either
+upgrade the database (a few dollars a month) or point `DATABASE_URL` at another
+free Postgres such as **Neon** or **Supabase**, which do not expire. The app only
+needs a `postgresql://` URL; it rewrites the driver automatically.
 
 ---
 

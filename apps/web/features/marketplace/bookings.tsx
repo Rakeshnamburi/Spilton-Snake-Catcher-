@@ -38,7 +38,22 @@ export function MyBookings() {
   if (error) return <div className="card border-red-200" role="alert"><h2 className="font-black text-danger">{t("booking.unavailable")}</h2><p className="mt-2 text-sm">{error}</p><Link href="/login" className="mt-5 inline-block font-bold text-forest">{t("nav.signIn")}</Link></div>;
   if (!data?.items.length) return <div className="card text-center"><BellRing className="mx-auto text-forest"/><h2 className="mt-4 text-xl font-black">{t("booking.none")}</h2><p className="mt-2 text-sm text-slate-600">Browse the simulated directory to create a test request.</p><Link href="/rescuers" className="mt-5 inline-block rounded-xl bg-forest px-5 py-3 text-sm font-bold text-white">{t("booking.browse")}</Link></div>;
 
-  return <div className="space-y-5">{data.items.map((booking) => <article className="card" key={booking.id}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-black tracking-wide text-danger">DEMO BOOKING</p><h2 className="mt-2 text-xl font-black text-forest">{booking.booking_reference}</h2><p className="mt-1 text-sm text-slate-600">{booking.rescuer_display_name} · {booking.organization}</p></div><BookingBadge status={booking.status}/></div><div className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><p className="flex items-center gap-2"><CalendarClock size={17}/>{formatDate(booking.created_at)}</p><p className="flex items-center gap-2"><MapPin size={17}/>LGD {booking.state_code ?? "—"} / {booking.district_code ?? "—"}</p></div><div className="mt-5"><Link className="font-bold text-forest" href={`/bookings/${booking.id}`}>View status and history →</Link></div></article>)}</div>;
+  return <div className="space-y-3">{data.items.map((booking) => <Link
+      key={booking.id}
+      href={`/bookings/${booking.id}`}
+      className="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 hover:border-emerald/40 hover:bg-mist"
+    >
+      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-100 text-xs font-black text-forest">
+        {(booking.rescuer_display_name || "SP").split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-black text-forest">{booking.rescuer_display_name}</p>
+        <p className="mt-0.5 text-xs text-slate-500">{booking.booking_reference} · {formatDate(booking.created_at)}</p>
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><MapPin size={12}/>LGD {booking.state_code ?? "—"} / {booking.district_code ?? "—"}</p>
+      </div>
+      <BookingBadge status={booking.status}/>
+      <span className="text-xs font-bold text-forest">Open →</span>
+    </Link>)}</div>;
 }
 
 export function BookingDetail({id, created = false}: {id: string; created?: boolean}) {

@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     error_monitoring_dsn: str | None = None
 
     # --- Email OTP sign-in -------------------------------------------------
-    otp_length: int = 6
+    otp_length: int = 5
     otp_ttl_minutes: int = 10
     otp_max_attempts: int = 5
     otp_resend_cooldown_seconds: int = 30

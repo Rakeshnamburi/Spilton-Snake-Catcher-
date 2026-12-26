@@ -7,8 +7,10 @@ the login OTP.
 
 from __future__ import annotations
 
+import base64
 import hmac
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -53,6 +55,7 @@ def issue_code(db: Session, email: str) -> tuple[str, str]:
             code=code,
             ttl_minutes=settings.otp_ttl_minutes,
             subject=SUBJECT,
+            link=make_verification_link(address),
         )
     except AuthEmailError:
         raise
@@ -100,3 +103,47 @@ def mark_verified(db: Session, user: User) -> None:
         db.add(user)
         db.commit()
         db.refresh(user)
+
+
+# --------------------------------------------------------------------------- #
+# Confirmation link
+# --------------------------------------------------------------------------- #
+LINK_TTL_SECONDS = 24 * 60 * 60
+
+
+def make_verification_link(email: str) -> str:
+    """Return a one-click confirmation URL for this address.
+
+    The link is signed with the app secret, so it cannot be forged, and it is
+    valid for a day. Opening it marks the address confirmed and bounces the
+    browser back to the website.
+    """
+
+    settings = get_settings()
+    address = email.strip().lower()
+    payload = f"{address}|{int(time.time())}"
+    signature = keyed_digest(f"verifylink:{payload}")
+    token = base64.urlsafe_b64encode(f"{payload}|{signature}".encode()).decode().rstrip("=")
+    base = settings.api_public_url.rstrip("/")
+    return f"{base}/api/v1/auth/email/verify-link?token={token}"
+
+
+def read_verification_link(token: str) -> str | None:
+    """Return the email address for a valid, unexpired link token, else None."""
+
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode()).decode()
+        address, issued, signature = raw.rsplit("|", 2)
+        payload = f"{address}|{issued}"
+    except Exception:  # noqa: BLE001 - a malformed token is just invalid
+        return None
+    if not hmac.compare_digest(keyed_digest(f"verifylink:{payload}"), signature):
+        return None
+    try:
+        age = time.time() - int(issued)
+    except ValueError:
+        return None
+    if age < 0 or age > LINK_TTL_SECONDS:
+        return None
+    return address

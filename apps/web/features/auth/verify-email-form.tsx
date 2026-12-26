@@ -54,6 +54,24 @@ function VerifyInner() {
     }
   }
 
+  const linkState = params.get("verified");
+
+  if (linkState === "1") {
+    return <div className="card mx-auto max-w-lg space-y-4 text-center">
+      <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-100"><MailCheck className="text-forest"/></div>
+      <h2 className="text-2xl font-black text-forest">Email confirmed</h2>
+      <p className="text-sm leading-6 text-slate-600">Your address is confirmed. You can sign in now.</p>
+      <Link className="inline-flex rounded-xl bg-forest px-6 py-3 text-sm font-bold text-white" href="/login">Sign in</Link>
+    </div>;
+  }
+
+  if (linkState === "0") {
+    return <div className="card mx-auto max-w-lg space-y-4 text-center">
+      <h2 className="text-2xl font-black text-forest">That link has expired</h2>
+      <p className="text-sm leading-6 text-slate-600">Confirmation links last 24 hours. Enter the code below, or ask for a new one.</p>
+    </div>;
+  }
+
   return <form onSubmit={verify} className="card mx-auto max-w-lg space-y-5" noValidate>
     <div className="flex items-center gap-3"><MailCheck className="text-forest"/><h2 className="text-2xl font-black text-forest">Confirm your email</h2></div>
     <p className="text-sm leading-6 text-slate-600">

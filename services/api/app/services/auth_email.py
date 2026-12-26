@@ -29,13 +29,23 @@ class AuthEmailError(RuntimeError):
     """Raised when an authentication email could not be handed to a provider."""
 
 
-def _body(code: str, ttl_minutes: int) -> str:
-    return (
+def _body(code: str, ttl_minutes: int, link: str | None = None) -> str:
+    body = (
         f"Your SPILTON one-time code is: {code}\n\n"
         f"This code expires in {ttl_minutes} minutes. "
         "If you did not request it, you can safely ignore this email.\n\n"
         "Never share this code with anyone. SPILTON staff will never ask you for it."
     )
+    if link:
+        body = (
+            "Confirm your SPILTON email address by opening this link:\n"
+            f"{link}\n\n"
+            "Or enter this code on the confirm page:\n"
+            f"{code}\n\n"
+            f"The link and code expire in {ttl_minutes} minutes. "
+            "If you did not create an account, you can ignore this email."
+        )
+    return body
 
 
 def _send_brevo(
@@ -99,13 +109,18 @@ def _send_smtp(
 
 
 def send_otp_email(
-    *, recipient: str, code: str, ttl_minutes: int, subject: str | None = None
+    *,
+    recipient: str,
+    code: str,
+    ttl_minutes: int,
+    subject: str | None = None,
+    link: str | None = None,
 ) -> str:
-    """Send a one-time passcode. Returns the transport used."""
+    """Send a one-time passcode, optionally with a confirmation link."""
 
     settings = get_settings()
     subject = subject or "Your SPILTON sign-in code"
-    text = _body(code, ttl_minutes)
+    text = _body(code, ttl_minutes, link)
 
     if settings.brevo_configured:
         _send_brevo(recipient=recipient, subject=subject, text=text)

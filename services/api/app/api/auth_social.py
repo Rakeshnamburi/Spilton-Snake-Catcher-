@@ -39,7 +39,12 @@ from app.schemas.api import (
     PasswordResetBody,
 )
 from app.services.auth_email import AuthEmailError, send_otp_email
-from app.services.email_verification import check_code, issue_code, mark_verified
+from app.services.email_verification import (
+    check_code,
+    issue_code,
+    mark_verified,
+    read_verification_link,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -626,3 +631,25 @@ def oauth_exchange(payload: OAuthExchangeBody, db: Session = Depends(get_db)):
     if user is None or not user.is_active or claims.get("ver") != user.token_version:
         raise api_error(401, "SESSION_EXPIRED", "Sign-in session is no longer valid")
     return _issue_session(db, None, user)
+
+
+@router.get("/email/verify-link")
+def verify_email_link(token: str, db: Session = Depends(get_db)):
+    """One-click confirmation from the signup email.
+
+    Confirms the address, then sends the browser back to the website's
+    confirm page so the person lands inside the app.
+    """
+
+    settings = get_settings()
+    web = settings.web_app_url.rstrip("/")
+    email = read_verification_link(token)
+    if not email:
+        return RedirectResponse(f"{web}/verify-email?verified=0", status_code=302)
+
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        return RedirectResponse(f"{web}/verify-email?verified=0", status_code=302)
+
+    mark_verified(db, user)
+    return RedirectResponse(f"{web}/verify-email?verified=1", status_code=302)

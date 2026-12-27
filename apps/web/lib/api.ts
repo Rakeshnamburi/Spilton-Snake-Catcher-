@@ -1,4 +1,8 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// NEXT_PUBLIC_API_PROXY=true makes the browser call this same origin (/api/...)
+// and lets the Next.js server forward it to the API, so there is no CORS at all
+// and the session cookie stays first-party.
+const PROXY_MODE = process.env.NEXT_PUBLIC_API_PROXY === "true";
+export const API_URL = PROXY_MODE ? "" : (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000");
 
 export class ApiError extends Error {
   constructor(

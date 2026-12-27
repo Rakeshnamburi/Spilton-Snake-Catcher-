@@ -181,6 +181,38 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/health/schema")
+def health_schema():
+    """Read-only diagnostic: does the database match the models?
+
+    Useful on a host without a shell - open it in a browser to see whether a
+    migration is missing instead of digging through logs.
+    """
+
+    from sqlalchemy import inspect
+
+    from app.db.session import engine
+    from app.models.entities import User
+
+    try:
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+        user_columns = (
+            {column["name"] for column in inspector.get_columns("users")}
+            if "users" in tables
+            else set()
+        )
+        expected = {column.name for column in User.__table__.columns}
+        return {
+            "tables": len(tables),
+            "users_columns": sorted(user_columns),
+            "missing_users_columns": sorted(expected - user_columns),
+            "has_email_verified_at": "email_verified_at" in user_columns,
+        }
+    except Exception as error:  # noqa: BLE001 - diagnostic endpoint
+        return {"error": f"{type(error).__name__}: {error}"}
+
+
 @app.get("/ready")
 def readiness():
     """Readiness verifies the source-of-truth database without leaking configuration."""

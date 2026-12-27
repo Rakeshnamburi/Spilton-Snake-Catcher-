@@ -63,20 +63,34 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (isUnsafe(method) && csrf && !headers.has("X-CSRF-Token")) {
     headers.set("X-CSRF-Token", csrf);
   }
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...init,
-      method,
-      credentials: "include",
-      headers,
-    });
-  } catch {
+  // On a free host the API sleeps after 15 minutes idle and the first request
+  // gets a gateway error with no CORS headers, so the browser reports a bare
+  // "Failed to fetch". Wait for it to wake and try again before giving up.
+  const wakeWaits = [4000, 9000, 16000];
+  let response: Response | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= wakeWaits.length; attempt += 1) {
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        ...init,
+        method,
+        credentials: "include",
+        headers,
+      });
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (attempt === wakeWaits.length) break;
+      await new Promise((resolve) => setTimeout(resolve, wakeWaits[attempt]));
+    }
+  }
+  if (!response) {
     // The browser throws a bare TypeError ("Failed to fetch") when the API is
     // not reachable at all — wrong URL, server down, or a crashed backend.
     // Surface an actionable message instead of the opaque native one.
     throw new ApiError(
-      `Cannot reach the SPILTON API at ${API_URL}. Make sure the backend is running and NEXT_PUBLIC_API_URL is correct.`,
+      `Cannot reach the SPILTON API at ${API_URL}. It may still be waking up — wait a minute and try again. (${String(lastError ?? "")})`,
       0,
       "NETWORK_ERROR",
     );
